@@ -1,0 +1,4 @@
+system,queries,right_item_has_most_inliers,queries_with_any_inliers
+SIFT + RANSAC (finished system),1262,0.3914,0.8399
+SIFT + RANSAC,1262,0.4540,0.9810
+SURF + RANSAC,1262,0.5301,0.9960

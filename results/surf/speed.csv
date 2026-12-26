@@ -1,0 +1,3 @@
+keypoints,ms_per_photo,ms_for_50_candidates,median_points,numbers_per_point
+"SIFT (OpenCV, compiled)",50,718,491,128
+"SURF (ours, Python)",658,680,1040,64

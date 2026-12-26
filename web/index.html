@@ -63,11 +63,16 @@
 <!-- A closer look: the searched garment next to one result -->
 <dialog id="compare" aria-labelledby="compare-title">
   <h2 id="compare-title"></h2>
-  <div class="pair">
+  <div class="pair" id="pair">
     <figure><canvas id="compare-query"></canvas><figcaption>Your garment</figcaption></figure>
     <figure><img id="compare-photo" alt=""><figcaption id="compare-caption"></figcaption></figure>
   </div>
-  <form method="dialog"><button>Close</button></form>
+  <canvas id="lines" role="img" hidden></canvas>
+  <p id="lines-note" role="status"></p>
+  <form method="dialog" class="tools">
+    <button type="button" id="show-lines">Show matching points</button>
+    <button>Close</button>
+  </form>
 </dialog>
 
 <script src="app.js"></script>

@@ -1,0 +1,14 @@
+{
+  "SIFT": {
+    "alone": 0.47333333333333333,
+    "threshold": null,
+    "ratio": 0.9,
+    "weight": 0.05
+  },
+  "SURF": {
+    "alone": 0.5533333333333333,
+    "threshold": 3e-05,
+    "ratio": 0.9,
+    "weight": 0.1
+  }
+}

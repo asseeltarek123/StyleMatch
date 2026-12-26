@@ -23,7 +23,7 @@ Two approaches are compared with Recall@K: a classical pipeline (finished, with 
 - Classical features: SIFT keypoints for prints, logos and textures; HOG and edge features for shape; colour histograms for colour. A bag-of-visual-words (BoVW) index makes search over the whole catalogue fast.
 - Matching: Lowe's ratio test, then verification with a RANSAC-estimated 2D transformation (rotation, scaling, translation), so the same item still matches when rotated or resized.
 - The web interface shows the results ranked by similarity.
-- Use SIFT, not SURF: SURF is not in the standard pip build of OpenCV.
+- The search uses SIFT, not SURF: SURF is not in the standard pip build of OpenCV. Our own SURF (`stylematch/surf.py`, Member 7) is a separate comparison and must not change the search.
 - No unnecessary frameworks or unrelated libraries.
 
 ## Datasets: one role each
@@ -141,6 +141,12 @@ The tables and charts are in `results/`; new runs write to `outputs/` (git-ignor
 - Validation, annotated box, standard Recall@1 / @10: pretrained 0.5388 / 0.7956, fine-tuned 0.9469 / 0.9976. Cross-variant: 0.4067 / 0.6853 and 0.5853 / 0.8493. Fine-tuned with the automatic crop: 0.8217 / 0.9358, cross-variant 0.4480 / 0.7360.
 - Rotation, 200 queries, standard Recall@1, fine-tuned: original 0.975, 15 deg 0.940, 45 deg 0.785, 90 deg 0.310, 180 deg 0.695. Do not claim that it handles 90 degrees.
 
+### SURF against SIFT (Member 7, comparison only)
+- `stylematch/surf.py` from scratch; `scripts/surf_compare.py`; tables in `results/surf/`; README.md section 14.1. Settings chosen on 300 tuning queries by keypoints alone: SURF threshold 0.00003, ratio 0.9; SIFT ratio 0.9.
+- Validation, keypoints alone (right item has the most inliers): SIFT 0.454, SURF 0.530. SURF uses about twice as many points. Complete system, standard Recall@1: SIFT 0.751, SURF 0.758: too close to claim an improvement.
+- In the app: "Show matching points" (`POST /matches`, `stylematch/surf_lines.py`) draws SURF matches for one clicked result. It must not change the ranking, and green lines are never called a proof.
+- Our SURF is slower (658 ms against 50 ms per photo), because it is Python. Do not claim that it is fast.
+
 ### Stage 5B: query size, demo catalogue and API
 - Query size: a query crop longer than 256 px is resized to 175 px (median training crop); smaller crops stay unchanged. Chosen on 200 tuning queries; always resizing to 175 px hurt normal photos. Only `search()` does this; the stage 5 scripts use small photos and do not need it. For the region, photos above 800 px are shrunk first.
 - 200 validation queries, annotated box, standard Recall@1 / @10: normal 0.755 / 0.925 (identical to before), enlarged 4x 0.720 / 0.905, 10x 0.715 / 0.915. Automatic crop: 0.555 / 0.770, 0.510 / 0.790, 0.505 / 0.790. Enlarged small photos are blurred, so this does not prove how real phone photos behave.
@@ -192,7 +198,8 @@ User photo -> the user's box, or `find_region` (`stylematch/region.py`) and a ce
 | 4 | SIFT, HOG, edge and colour features + BoVW index | 4 | Stage 1 |
 | 5 | Ratio test + RANSAC 2D transformation, rotation/resize test, similarity ranking, backend API | 5 | Stages 1, 4 |
 | 6 | ResNet fine-tuning with 2D-transformation augmentation, and the three-way comparison | 6 | Stage 1 |
-| 7 | Web front end, integration, optional in-house end-to-end test | 7 | Stage 1 for a first version |
+| 7 | Web front end, integration, optional in-house end-to-end test | shared | Stage 1 for a first version |
+| | SURF from scratch, compared with SIFT | 7 | Stages 4, 5 |
 
 - Stages 1 to 5 and 7 are finished, and so is stage 6; the API serves the front end at http://127.0.0.1:8000.
 - The final test (`scripts/stage8_final_test.py`, not run yet) runs once, after all decisions are fixed. Never start it with `--set official` without the user's explicit yes. An in-house test, if done, is a separate section of the report.

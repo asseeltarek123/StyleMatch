@@ -9,7 +9,7 @@ StyleMatch is a university team project (7 members) for the course **Representat
 
 Both are compared on the same photos with Recall@K.
 
-> **Continuing this project?** Read sections [1](#1-start-here), [2](#2-status-and-what-remains), [14](#14-member-7-web-interface), [15](#15-member-6-resnet) and [16](#16-the-final-test) first. Sections 7 to 12 explain every finished part, what was tried, what failed, and why each decision was made.
+> **Continuing this project?** Read sections [1](#1-start-here), [2](#2-status-and-what-remains), [14](#14-member-7-surf-and-the-shared-web-interface), [15](#15-member-6-resnet) and [16](#16-the-final-test) first. Sections 7 to 12 explain every finished part, what was tried, what failed, and why each decision was made.
 
 ---
 
@@ -28,7 +28,7 @@ Both are compared on the same photos with Recall@K.
 11. [Member 4: features and visual words](#11-member-4-features-and-visual-words)
 12. [Member 5: matching, RANSAC, ranking and API](#12-member-5-matching-ransac-ranking-and-api)
 13. [All results in one place](#13-all-results-in-one-place)
-14. [Member 7: web interface](#14-member-7-web-interface)
+14. [Member 7: SURF, and the shared web interface](#14-member-7-surf-and-the-shared-web-interface)
 15. [Member 6: ResNet](#15-member-6-resnet)
 16. [The final test](#16-the-final-test)
 17. [Repository map](#17-repository-map)
@@ -50,7 +50,7 @@ Both are compared on the same photos with Recall@K.
 1. Read section 2 to see what is left, and section 3 for the big picture.
 2. Install the project (section 5). You need the datasets: they are **not** in this repository.
 3. Start the API and try a search (section 5, step 6). If that works, your setup is correct.
-4. Go to your part: section 14 for the web interface, section 15 for the ResNet.
+4. Go to your part: section 14 for SURF and the web interface, section 15 for the ResNet.
 5. Read section 6 before you run any experiment. Breaking those rules would make the results worthless.
 
 ### If you work with an AI assistant (Claude, Claude Code or another)
@@ -90,7 +90,8 @@ One stage at a time: a clear request, an actual run, a report with numbers *and 
 | 4 | *(name)* | SIFT, HOG, edges, colour, bag of visual words | Done |
 | 5 | *(name)* | Ratio test, RANSAC, ranking, backend API | Done |
 | 6 | *(name)* | Fine-tune a pretrained ResNet, compare | Done (section 15) |
-| 7 | *(name)* | Web interface | Done |
+| 7 | *(name)* | SURF from scratch, compared with SIFT | Done (section 14.1) |
+| | *(shared)* | Web interface | Done (section 14.2) |
 
 **Recommended order for the remaining work**
 
@@ -221,7 +222,7 @@ Tested on Windows with Anaconda (Python 3.13). The demo catalogue needs about 1 
 **1. Get the code**
 
 ```bat
-git clone https://github.com/muhammeedd1/StyleMatch.git
+git clone https://github.com/asseeltarek123/StyleMatch.git
 cd StyleMatch
 ```
 
@@ -287,6 +288,8 @@ Wait for `Uvicorn running on http://127.0.0.1:8000`, then open <http://127.0.0.1
 
 The first result should be `id_00001435`. To see its photo, put `http://127.0.0.1:8000` before the returned `photo_url`. Stop the server with Ctrl+C.
 
+If another program already uses port 8000, choose another one, for example `.venv\Scripts\python -m api.main --port 8001`, and open <http://127.0.0.1:8001>.
+
 **7. Without the dataset: use the demo package**
 
 The Colab notebook (section 15) also makes `demo_data.zip`: both catalogues, the trained ResNet and the photos the app shows. Extract it in the project folder after step 2 and continue with step 6. Steps 3 to 5 are then not needed. For the ResNet search, also install PyTorch:
@@ -301,7 +304,7 @@ The Colab notebook (section 15) also makes `demo_data.zip`: both catalogues, the
 .venv\Scripts\python -m pytest tests -q
 ```
 
-At handover of stage 5B all 92 tests passed. Tests that need the datasets are skipped without them.
+All 120 tests pass with the datasets and the trained ResNet. Tests that need the datasets are skipped without them.
 
 ---
 
@@ -560,7 +563,7 @@ It was required, it is implemented and measured, and the decision not to rely on
 | Edges | share of Canny edge pixels in an 8 x 8 grid | cosine | 0.1 |
 | SIFT words | crop enlarged 2x, SIFT, 2,000 visual words, tf-idf | cosine | 0.2 |
 
-**SIFT, not SURF.** The proposal says "SIFT/SURF". SURF is not in the standard OpenCV packages, because it is classed as non-free and needs a special build. SIFT is included and serves the same purpose.
+**SIFT, not SURF.** The proposal says "SIFT/SURF". SURF is not in the standard OpenCV packages, because it is classed as non-free and needs a special build. SIFT is included and serves the same purpose. Section 14.1 compares it with our own SURF.
 
 ### 11.2 Bag of visual words
 
@@ -704,13 +707,80 @@ Phone orientation (EXIF) is corrected. JPEG, PNG and WebP up to 10 MB are accept
 | ResNet, pretrained, box | In-shop validation | R@1 0.539, R@10 0.796; cross-variant R@10 0.685 |
 | **ResNet, fine-tuned, box** | In-shop validation | **R@1 0.947, R@10 0.998; cross-variant R@10 0.849** |
 | ResNet, fine-tuned, automatic crop | In-shop validation | R@1 0.822, R@10 0.936; cross-variant R@10 0.736 |
+| SURF instead of SIFT, box (comparison only) | In-shop validation | R@1 0.758, R@10 0.919; cross-variant R@10 0.628 |
 | Official test | | **not done** |
 
 Validation numbers are *development* numbers. The final numbers come from section 16.
 
 ---
 
-## 14. Member 7: web interface
+## 14. Member 7: SURF, and the shared web interface
+
+### 14.1 SURF: another way to find and match points
+
+SURF (Speeded-Up Robust Features) does the same job as SIFT: it finds distinctive points and describes them, so the same point can be found again in another photo. The standard OpenCV package does not contain it, so [`stylematch/surf.py`](stylematch/surf.py) builds it from scratch with NumPy.
+
+**It does not change the search.** The app still ranks with SIFT, and no result of another section changes. SURF is a separate comparison, and the app can draw its matching points: click a result, then *Show matching points*.
+
+| Step | What happens | Why |
+|---|---|---|
+| 1. Integral image | every value is the sum of all pixels above and to the left | the sum of any rectangle then costs four look-ups, however large it is |
+| 2. Box filters | rectangles approximate the second derivatives Dxx, Dyy and Dxy | fast, thanks to step 1 |
+| 3. Hessian determinant | Dxx · Dyy − (0.9 · Dxy)² is large at blobs; the best of 26 neighbours is a keypoint | finds points that can be recognised again |
+| 4. Filter sizes | 9, 15, 21, 27 pixels, then 15 to 51, then 27 to 99 | finds small and large blobs: the filter grows, not the image |
+| 5. Main direction | Haar wavelets around the point, sliding window of 60° | a turned photo gives the same description |
+| 6. Descriptor | 4 x 4 squares with 4 sums each: 64 numbers (SIFT has 128) | describes the surroundings of the point |
+
+Matching is the unchanged code of section 12: ratio test, then RANSAC. Simplification: keypoints are not refined between pixels and between filter sizes, as the original paper does.
+
+**A fair comparison** (`scripts/surf_compare.py`). SURF and SIFT get the same photos, boxes and 50 candidates. The settings of both were chosen on 300 tuning queries by the same rule, *keypoints alone*: how often the right item has the most inliers. The score of the complete system hardly reacts to the keypoints (0.733 to 0.755, with the best weight for each setting), so choosing by it would mean choosing by chance. We noticed this in a first tuning run and changed the rule before looking at validation. Chosen: SURF threshold 0.00003, ratio 0.9; SIFT ratio 0.9.
+
+**Results on validation** (1,262 queries, 750 cross-variant)
+
+| Keypoints alone | Right item has the most inliers |
+|---|---|
+| SIFT, settings of section 12 | 0.391 |
+| SIFT, ratio chosen for this comparison | 0.454 |
+| **SURF** | **0.530** |
+
+| Complete classical system | Std @1 | Std @10 | Cross @1 | Cross @10 |
+|---|---|---|---|---|
+| no keypoint check | 0.739 | 0.913 | 0.361 | 0.623 |
+| SIFT + RANSAC (the finished system) | 0.751 | 0.916 | 0.383 | 0.636 |
+| SIFT + RANSAC, ratio chosen for this comparison | 0.739 | 0.915 | 0.369 | 0.628 |
+| SURF + RANSAC | 0.758 | 0.919 | 0.392 | 0.628 |
+
+| Query turned by (200 queries, keypoints alone) | 0° | 15° | 45° | 90° | 180° |
+|---|---|---|---|---|---|
+| SIFT | 0.485 | 0.360 | 0.390 | 0.420 | 0.465 |
+| SURF | 0.520 | 0.400 | 0.390 | 0.495 | 0.540 |
+
+For turned queries the candidates stay those of the upright photo, so this table tests only the keypoints. It cannot be compared with section 12.3, where the whole search sees the turned photo.
+
+| One processor core | Time per photo | 50 candidates | Points per photo (median of 51) |
+|---|---|---|---|
+| SIFT (OpenCV, compiled) | 50 ms | 718 ms | 491 |
+| SURF (ours, Python) | 658 ms | 680 ms | 1,040 |
+
+What this shows, and what it does not:
+
+- **Alone, SURF finds the right item more often than SIFT here.** Part of the reason is that it uses about twice as many points. With a similar number (threshold 0.0003), it was 0.503 against 0.473 for SIFT on the 300 tuning queries, which could be chance.
+- **In the complete system the difference is too small to claim an improvement**: 0.758 against 0.751, and cross-variant Recall@10 is slightly lower. Colour and HOG do most of the work.
+- **Our SURF is slower**, although SURF is known for its speed: OpenCV's SIFT is compiled, ours is Python. This compares two programs, not two methods.
+- The chosen threshold is the lowest one we tried, so a still lower one might be better.
+- Like SIFT, it does not know what a garment is: in the example of `surf_figures.py`, many of the strongest points lie on arms, hands and outlines.
+
+```bat
+python -u scripts\surf_compare.py tune        :: about 18 min
+python -u scripts\surf_compare.py validate    :: about 23 min
+python scripts\surf_figures.py                :: pictures with matching lines, in outputs\surf (never publish them)
+```
+
+`validate` needs the files of `stage4_evaluate.py`. Tables: [`results/surf/`](results/surf/). Reference: Bay, Ess, Tuytelaars, Van Gool. *Speeded-Up Robust Features (SURF).* Computer Vision and Image Understanding, 2008.
+
+**In the app.** *Show matching points* sends the photo, the box and the clicked result to `POST /matches`. [`stylematch/surf_lines.py`](stylematch/surf_lines.py) runs SURF, the ratio test and RANSAC on this one pair, which takes about two seconds. Green lines agree on one rotation, size and position; grey ones do not. At most 80 lines are drawn, chosen at random. Another garment can also have green lines, so the page says so and never calls them a proof.
+
+### 14.2 Web interface (shared by the team)
 
 Start the server (`.venv\Scripts\python -m api.main`) and open <http://127.0.0.1:8000>. The API serves the page itself, so no second server is needed. The interface is plain HTML, CSS and JavaScript in [`web/`](web/), without libraries.
 
@@ -719,7 +789,7 @@ Start the server (`.venv\Scripts\python -m api.main`) and open <http://127.0.0.1
 1. Choose a photo or drop one on the page.
 2. Drag a box around the garment. The box can be moved, resized at its corners, and also controlled with the keyboard (arrow keys, Shift and arrow keys, Delete). This step matters most: Recall@1 rises from 0.560 to 0.751 on validation.
 3. *Rotate 90°* turns the photo and removes the box, because it belonged to the old orientation.
-4. *Search* shows 12 items in ranked order. A click on a card shows it next to the searched garment.
+4. *Search* shows 12 items in ranked order. A click on a card shows it next to the searched garment, and *Show matching points* draws the SURF matches between both (section 14.1).
 5. Without a box the system chooses one, draws it and asks whether it is the right garment.
 6. *Classical* / *ResNet* switches between the two approaches for the same photo and the same box. ResNet is grey until its model exists.
 
@@ -850,7 +920,7 @@ Use a separate environment. Without a suitable card, use Google Colab: the prepa
 
 **Before you start**
 
-- The script is `scripts/stage8_final_test.py`. **It has not been run on the official photos.** First run it with `--set validation`: it must repeat the numbers in sections 12 and 15. The ResNet may differ in the third decimal, because section 15 reads the crops from JPEG copies.
+- The script is `scripts/stage8_final_test.py`. **It has not been run on the official photos.** First run it with `--set validation`: it must repeat the numbers in sections 12 and 15. The classical numbers repeat exactly. The ResNet numbers differ a little, because section 15 reads the crops from JPEG copies: in a practice run with a retrained model, by up to 0.008 for the fine-tuned ResNet and up to 0.023 for the pretrained one.
 - Then run `--set official --everything-is-fixed`. The script writes the settings down first, saves every finished part, and refuses to run a finished test again.
 - **Memory:** the features of 8,484 photos take about 1 GB, so all 26,830 photos would need roughly 3 GB. Work in parts.
 - **Time:** checking 50 candidates for each of the 14,218 queries with RANSAC may take an hour or more. Time 100 queries first. Do not quietly reduce the number of queries.
@@ -880,6 +950,8 @@ StyleMatch/
 │   ├── bovw.py             visual words, tf-idf, inverted index
 │   ├── search.py           combining, shortlist, re-ranking
 │   ├── matching.py         ratio test and RANSAC
+│   ├── surf.py             SURF from scratch (comparison with SIFT)
+│   ├── surf_lines.py       SURF matches of one pair, for "Show matching points"
 │   ├── cnn.py              ResNet: embeddings and search
 │   ├── crops.py            one zip file with all garment crops for the training
 │   └── pipeline.py         search(): the complete classical system
@@ -899,7 +971,7 @@ StyleMatch/
 └── outputs/                NOT in the repository: figures with dataset photos, logs
 ```
 
-Stages and members: stage 1 = Member 1; 2a and 2b = Member 2; 3 = Member 3; 4 = Member 4; 5 and 5b = Member 5; 6 = Member 6; 7 = Member 7.
+Stages and members: stage 1 = Member 1; 2a and 2b = Member 2; 3 = Member 3; 4 = Member 4; 5 and 5b = Member 5; 6 = Member 6; 7 = the shared web interface. The `surf_` files = Member 7.
 
 | Model file | Content | Made by |
 |---|---|---|
@@ -966,6 +1038,11 @@ python -u scripts\stage8_final_test.py --set validation
 python -u scripts\stage8_final_test.py --set official --everything-is-fixed
 
 :: Member 7
+python -u scripts\surf_compare.py tune        :: about 18 min
+python -u scripts\surf_compare.py validate    :: about 23 min
+python scripts\surf_figures.py
+
+:: Web interface
 python scripts\stage7_bundle.py             :: optional: the package for a computer without the dataset
 ```
 
@@ -988,7 +1065,7 @@ python scripts\stage7_bundle.py             :: optional: the package for a compu
 | Person: which box? | most certain; largest; minimum height | largest, at least half the photo height |
 | Flat-lay photos seen as people | ignore small boxes | ask first whether the background is plain |
 | Segmentation | 96 settings | kept as measured; a rectangle is better on CCP |
-| SURF | | SIFT: SURF is not in the standard OpenCV packages |
+| SURF or SIFT | our own SURF against OpenCV's SIFT (section 14.1) | SIFT stays: SURF is not in the standard OpenCV packages, and in the complete system the difference is too small to matter |
 | SIFT on small photos | original size | enlarge 2x: 422 instead of 55 keypoints |
 | Vocabulary size | 500, 2,000, 5,000 words | 2,000: nearly equal, slightly best |
 | Colour inside the mask | yes | no: clearly worse |
@@ -1041,6 +1118,7 @@ These are useful in the discussion: they show how the results were checked.
 | Subset numbers differ | use `--items 1000 --val-items 400`; rename an old `data/subset` first |
 | API does not start, catalogue missing | build it: section 5, step 5 |
 | `/docs` page is empty | it loads its design from the internet; the API works without it |
+| Port 8000 is already in use | start the server with `--port 8001` and open <http://127.0.0.1:8001> |
 | Page cannot reach the API | start the server and open <http://127.0.0.1:8000>; do not open `index.html` as a file |
 | "ResNet" is grey in the page | the model, its catalogue or PyTorch is missing: the server window says which |
 | Upload refused (415) | iPhone HEIC photos are not supported: use JPEG, PNG or WebP |

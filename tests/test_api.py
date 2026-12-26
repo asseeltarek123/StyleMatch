@@ -210,6 +210,48 @@ def test_validation_query_photos_are_not_served(client):
     assert not {r["path"] for r in load_metadata("val_query")} & main.app.state.photos
 
 
+# ---------- matching points (SURF) ----------
+
+def post_matches(client, data, photo, **fields):
+    return client.post("/matches", files={"file": ("photo.bin", data)}, data={"photo": photo, **fields})
+
+
+def test_matches_of_a_photo_with_itself(client, record):
+    answer = post_matches(client, encode(load_image(record)), "/photos/" + record["path"], **corners(record["box"])).json()
+    assert answer["query_crop"] == answer["photo_crop"] and answer["matches"] > 100
+    assert answer["inliers"] > 0.95 * answer["matches"] and 0 < len(answer["lines"]) <= 80
+    same = [abs(xa - xb) <= 1 and abs(ya - yb) <= 1 for xa, ya, xb, yb, good in answer["lines"] if good]
+    assert np.mean(same) > 0.95  # every point meets itself
+
+
+def test_matches_stay_in_place_in_a_large_photo(client, record):
+    """The search shrinks a large crop. The lines must still be in pixels of the large photo."""
+    big = Image.fromarray(load_image(record)).resize((1024, 1024), Image.BICUBIC)
+    box = corners([4 * v for v in record["box"]])
+    answer = post_matches(client, encode(big), "/photos/" + record["path"], **box).json()
+    inliers = np.array([line[:4] for line in answer["lines"] if line[4]])
+    assert len(inliers) >= 20
+    assert np.median(np.abs(inliers[:, :2] / 4 - inliers[:, 2:])) < 2
+
+
+def test_matches_reads_both_photo_folders(client, record):
+    """The catalogue has photos from data/subset and from data/raw/inshop ("img/...")."""
+    other = next(r for p, r in main.app.state.records.items() if p.startswith("img/"))
+    answer = post_matches(client, encode(load_image(record)), "/photos/" + other["path"], **corners(record["box"]))
+    assert answer.status_code == 200 and answer.json()["matches"] >= answer.json()["inliers"]
+
+
+def test_matches_refuses_bad_input(client, record, small):
+    photo, box = "/photos/" + record["path"], dict(x1=5, y1=5, x2=70, y2=90)
+    assert post_matches(client, small, "/photos/../README.md", **box).status_code == 404
+    assert post_matches(client, small, photo).status_code == 422
+    assert post_matches(client, small, photo, x1=5).status_code == 422
+    assert post_matches(client, small, photo, **box, rotate=45).status_code == 422
+    assert post_matches(client, b"no image", photo, **box).status_code == 415
+    plain = post_matches(client, small, photo, **box).json()  # one grey area: no points, but no error
+    assert plain["matches"] == 0 and plain["inliers"] == 0 and plain["lines"] == []
+
+
 def test_web_interface_is_served(client):
     page = client.get("/")
     assert page.status_code == 200 and "StyleMatch" in page.text

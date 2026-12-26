@@ -71,6 +71,16 @@ The rows with `find_region` in `results.csv` were measured with the first versio
 | `demo_catalogue.csv` | size, memory, time and Recall@K of the demo catalogue |
 | `match_strength.csv` | how often each match-strength label is right |
 
+## surf: SURF against SIFT (section 14.1)
+
+| File | Shows |
+|---|---|
+| `results.csv` | the complete classical system without keypoints, with SIFT and with SURF, validation |
+| `keypoints_alone.csv` | how often the right item has the most inliers, validation |
+| `rotation.csv`, `rotation.png` | the same with turned queries, 200 validation queries |
+| `speed.csv` | time on one processor core |
+| `tuning.csv`, `settings.json` | thresholds, ratios and weights on 300 tuning queries, and the choice |
+
 ## stage6: ResNet (section 15)
 
 | File | Shows |

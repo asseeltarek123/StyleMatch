@@ -7,8 +7,8 @@
    PHOTO AFTER ROTATION, because the API expects that. Only drawBox() and photoPoint() convert
    between photo pixels and the smaller picture on the screen. */
 
-// The API serves this page itself. If the page comes from another local server, use the default address.
-const API = location.port === "8000" ? "" : "http://127.0.0.1:8000";
+// Empty: the API serves this page itself, on any port. checkServer() changes it if another local server does.
+let API = "";
 const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MIN_BOX = 8;          // the API refuses smaller boxes (pixels of the photo)
@@ -23,6 +23,7 @@ let rotation = 0;           // 0, 90, 180 or 270 degrees clockwise
 let box = null;             // {x1, y1, x2, y2} in photo pixels after rotation, or null
 let boxIsAutomatic = false; // true when the server chose the box and the user has not changed it
 let answers = {};           // method -> answer for exactly this photo, rotation and box
+let compared = null;        // the result in the open window, its box and its search number
 let searchNumber = 0;       // to ignore an answer that arrives after the photo or box was changed
 
 /* ---------- photo ---------- */
@@ -277,6 +278,8 @@ function showAnswer(answer) {
 
 /** Show the searched garment next to one result. */
 function compare(result, used) {
+  compared = { result, used, number: searchNumber };
+  hideLines();
   const scale = canvas.width / photoSize().width, target = $("compare-query");
   const [x, y, w, h] = [used.x1, used.y1, used.x2 - used.x1, used.y2 - used.y1].map(v => v * scale);
   target.width = Math.max(1, Math.round(w));
@@ -290,9 +293,78 @@ function compare(result, used) {
   $("compare").showModal();
 }
 
+/* ---------- matching points (SURF, Member 7) ---------- */
+
+function hideLines() {
+  $("lines").hidden = true;
+  $("pair").hidden = false;
+  $("lines-note").textContent = "";
+  $("show-lines").disabled = false;
+  $("show-lines").textContent = "Show matching points";
+}
+
+/** Ask the server which points SURF matches between both garments, and draw them. The ranking does not change. */
+async function showLines() {
+  if (!$("lines").hidden) return hideLines();
+  const mine = compared;
+  const outdated = () => mine !== compared || mine.number !== searchNumber || !$("compare").open;
+  if (outdated()) return $("compare").close();   // another photo was dropped on the page
+  const form = new FormData();
+  form.append("file", file);
+  form.append("rotate", rotation);
+  form.append("photo", mine.result.photo_url);
+  for (const side in mine.used) form.append(side, mine.used[side]);
+
+  $("show-lines").disabled = true;
+  $("lines-note").textContent = "Looking for matching points…";
+  try {
+    const response = await fetch(API + "/matches", { method: "POST", body: form });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.detail || "The matching failed. Please try again.");
+    await $("compare-photo").decode();
+    if (outdated()) return;
+    drawLines(answer);
+    $("pair").hidden = true;
+    $("lines").hidden = false;
+    $("show-lines").textContent = "Hide matching points";
+    $("lines-note").textContent = `SURF matched ${answer.matches} points. `
+      + (answer.inliers ? `${answer.inliers} of them agree on one rotation, size and position (green). `
+                        : "They do not agree on one rotation, size and position. ")
+      + (answer.matches > answer.lines.length ? `The picture shows ${answer.lines.length}, chosen at random. ` : "")
+      + "Another garment can also have green lines. The order of the results does not depend on them.";
+    $("lines").setAttribute("aria-label", `Your garment and the result, joined by lines. ${answer.inliers} of ${answer.matches} matches agree.`);
+  } catch (error) {
+    if (outdated()) return;
+    $("lines-note").textContent = error instanceof TypeError ? "The server does not answer. Is it still running?" : error.message;
+  }
+  $("show-lines").disabled = false;
+}
+
+/** Both garments side by side at the same height, with one line for each match. */
+function drawLines({ query_crop: a, photo_crop: b, lines }) {
+  const height = 600, gap = 30, target = $("lines"), pen = target.getContext("2d");
+  const scaleA = height / (a.y2 - a.y1), scaleB = height / (b.y2 - b.y1);
+  const widthA = (a.x2 - a.x1) * scaleA, widthB = (b.x2 - b.x1) * scaleB;
+  target.width = Math.round(widthA + gap + widthB);
+  target.height = height;
+  const preview = canvas.width / photoSize().width;   // the preview can be smaller than the photo
+  pen.drawImage(canvas, a.x1 * preview, a.y1 * preview, (a.x2 - a.x1) * preview, (a.y2 - a.y1) * preview, 0, 0, widthA, height);
+  pen.drawImage($("compare-photo"), b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1, widthA + gap, 0, widthB, height);
+  // Grey lines first, so that the green ones lie on top.
+  for (const [xa, ya, xb, yb, good] of [...lines].sort((p, q) => p[4] - q[4])) {
+    pen.strokeStyle = good ? "#1d9a4b" : "#9aa3ab";
+    pen.lineWidth = good ? 2.5 : 1.2;
+    pen.beginPath();
+    pen.moveTo((xa - a.x1) * scaleA, (ya - a.y1) * scaleA);
+    pen.lineTo(widthA + gap + (xb - b.x1) * scaleB, (yb - b.y1) * scaleB);
+    pen.stroke();
+  }
+}
+
 /* ---------- start ---------- */
 
 $("search").addEventListener("click", search);
+$("show-lines").addEventListener("click", showLines);
 $("change").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", event => { choosePhoto(event.target.files[0]); event.target.value = ""; });
 
@@ -314,7 +386,12 @@ addEventListener("drop", event => {
 
 (async function checkServer() {
   try {
-    const { catalogue, methods } = await (await fetch(API + "/health")).json();
+    let answer = await fetch("/health");
+    if (!answer.ok) {  // this page comes from another local server: use the default address of the API
+      API = "http://127.0.0.1:8000";
+      answer = await fetch(API + "/health");
+    }
+    const { catalogue, methods } = await answer.json();
     $("server").textContent = `Searching ${catalogue.photos.toLocaleString("en")} photos of ${catalogue.items.toLocaleString("en")} items`;
     const ready = methods.includes("resnet");
     document.querySelector("[value=resnet]").disabled = !ready;
